@@ -52,6 +52,8 @@ class Settings:
     todoist_projects: str = "Family,Cece,Groceries,Dinners"
     family_calendar: str = "Family"      # where Bruce adds family events
     calendar_check: bool = True          # Bruce's 6:30 calendar check (cards in the Bruce tab)
+    meal_plan_at: str = "12:30"           # Bruce proposes next week's dinners; "" turns it off
+    meal_plan_day: str = "friday"
     webpush_contact: str = ""            # "mailto:you@example.com" sent to Apple with each notification
 
     @property
@@ -96,5 +98,7 @@ def load_settings() -> Settings:
         todoist_projects=os.environ.get("TODOIST_PROJECTS", "Family,Cece,Groceries,Dinners"),
         family_calendar=os.environ.get("FAMILY_CALENDAR", "Family"),
         calendar_check=_bool(os.environ.get("CALENDAR_CHECK", "true")),
+        meal_plan_at=os.environ.get("MEAL_PLAN_AT", "12:30"),
+        meal_plan_day=os.environ.get("MEAL_PLAN_DAY", "friday"),
         webpush_contact=os.environ.get("WEBPUSH_CONTACT", ""),
     )

@@ -109,3 +109,7 @@ details.more summary { font-size: 13px; text-transform: uppercase; letter-spacin
 .txns .txn-cat select { font-size: 14px; padding: 4px 8px; }
 
 .tab.dot::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--danger); vertical-align: middle; }
+
+.meal { padding: 8px 0; border-top: 1px solid var(--line, #ddd); }
+.meal:first-of-type { border-top: none; }
+.meal ul, .meal ol { margin: 6px 0 0; padding-left: 1.3em; }

@@ -175,6 +175,16 @@ Turn it on (once per phone, iOS 16.4 or later): open Bruce **from the Home Scree
 **Turn on notifications** → Allow. A "Notifications are on." test arrives right away. To stop them:
 Settings → Notifications → Bruce. Set `WEBPUSH_CONTACT=mailto:you@...` in `.env` (Apple asks for a contact).
 
+## Friday dinners (Bruce, with your approval)
+
+Every Friday at 12:30 (`MEAL_PLAN_AT`, `MEAL_PLAN_DAY`) Bruce plans next week's dinners (Sunday slow cooker,
+Monday and Tuesday quick meals) and puts them on **one card** in the Bruce tab with recipes, a note for Pierce, and
+the merged grocery list. You get a notification: "Next week's dinners are ready for your OK."
+- **Approve** adds the dinners to Todoist "Dinners" (on their nights) and the groceries to "Groceries" (by
+  section, skipping what's already on the list).
+- **To swap a dinner,** tell Bruce ("swap Tuesday for something with shrimp"); the new plan replaces the card.
+- **Skip this week** adds nothing. Nothing is added to Todoist without your approval.
+
 ## Setup on the Mac mini
 
 **Requires Python 3.10 or newer.** macOS ships 3.9, which won't work; install 3.12 from python.org first and

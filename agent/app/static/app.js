@@ -413,6 +413,25 @@ function proposalHtml(p) {
       ${pl.reason ? `<div class="body">${esc(pl.reason)}</div>` : ""}`;
     buttons = `<button class="act danger" data-id="${p.id}" data-mode="send">Remove</button>
       <button class="rej secondary" data-id="${p.id}">Keep it</button>`;
+  } else if (p.kind === "meal_plan") {
+    const dinners = (pl.dinners || []).map((d) => `<div class="meal">
+        <div class="field"><strong>${esc(d.night)}${d.slow_cooker ? " · slow cooker" : ""}: ${esc(d.title)}</strong></div>
+        ${d.protein ? `<div class="meta">${esc(d.protein)}</div>` : ""}
+        ${d.description ? `<div class="field">${esc(d.description)}</div>` : ""}
+        ${d.toddler_note ? `<div class="field">Pierce: ${esc(d.toddler_note)}</div>` : ""}
+        ${(d.ingredients || []).length || (d.steps || []).length ? `<details class="more"><summary>Recipe</summary>
+          <ul>${(d.ingredients || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          <ol>${(d.steps || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details>` : ""}
+      </div>`).join("");
+    const bySection = {};
+    for (const g of pl.groceries || []) (bySection[g.section] = bySection[g.section] || []).push(g.item);
+    const groceries = Object.entries(bySection).map(([sec, items]) =>
+      `<div class="field"><strong>${esc(sec)}:</strong> ${esc(items.join(", "))}</div>`).join("");
+    body = `<div class="kind">Next week's dinners</div>${dinners}
+      ${groceries ? `<details class="more"><summary>Grocery list (${(pl.groceries || []).length})</summary>${groceries}</details>` : ""}
+      ${p.status === "pending" ? `<div class="meta">To swap a dinner, just tell ${esc(assistantName)} below.</div>` : ""}`;
+    buttons = `<button class="act" data-id="${p.id}" data-mode="send">Approve</button>
+      <button class="rej secondary" data-id="${p.id}">Skip this week</button>`;
   } else if (p.kind === "task") {
     body = `<div class="kind">Todoist task · ${esc(pl.person)}</div>
       <div class="field"><strong>${esc(pl.content)}</strong></div>

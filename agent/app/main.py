@@ -21,6 +21,7 @@ from . import morning as morning_mod
 from . import hub as hub_mod
 from . import calcheck
 from . import push as push_mod
+from . import mealplan
 from .assistant import Assistant
 from .llm import LocalLLM
 from .scheduler import daily, weekday_number
@@ -304,6 +305,28 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
         finally:
             calcheck_state["running"] = False
 
+    mealplan_state = {"running": False, "error": None, "last": None}
+
+    async def run_meal_plan():
+        """Friday: Bruce proposes next week's dinners as a card, then a push asks for approval."""
+        if mealplan_state["running"]:
+            return
+        mealplan_state.update(running=True, error=None)
+        try:
+            before = db.max_proposal_id()
+            async with chat_lock:
+                await asyncio.to_thread(get_assistant().notify, mealplan.FRIDAY_NOTE)
+            if any(p["id"] > before for p in db.pending_proposals_of_kind("meal_plan")):
+                await send_push(mealplan.PUSH)
+            else:
+                mealplan_state["error"] = "Bruce didn't propose a plan this time."
+            mealplan_state["last"] = dt.datetime.now().isoformat(timespec="minutes")
+        except Exception as exc:
+            log.exception("meal plan failed")
+            mealplan_state["error"] = str(exc)[:300]
+        finally:
+            mealplan_state["running"] = False
+
     chat_lock = asyncio.Lock()
     triage_lock = asyncio.Lock()
     briefing_state = {"running": False, "error": None}
@@ -343,6 +366,13 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
                 log.warning("BUDGET_SYNC_DAY=%r isn't a day of the week; syncing daily", settings.budget_sync_day)
                 sync_day = None
             tasks.append(asyncio.create_task(daily(settings.budget_sync_at, run_budget_sync, sync_day)))
+        if settings.meal_plan_at:
+            try:
+                meal_day = weekday_number(settings.meal_plan_day)
+            except ValueError:
+                log.warning("MEAL_PLAN_DAY=%r isn't a day of the week; using Friday", settings.meal_plan_day)
+                meal_day = 4
+            tasks.append(asyncio.create_task(daily(settings.meal_plan_at, run_meal_plan, meal_day)))
         if settings.briefing_enabled and settings.briefing_at:
             tasks.append(asyncio.create_task(daily(settings.briefing_at, run_briefing)))
         yield
@@ -624,6 +654,16 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc)[:200])
         return {"ok": True}
+
+    @app.post("/api/meal-plan/run", status_code=202, dependencies=[Depends(require_auth)])
+    async def meal_plan_run():
+        if not mealplan_state["running"]:
+            asyncio.create_task(run_meal_plan())
+        return {"started": True}
+
+    @app.get("/api/meal-plan", dependencies=[Depends(require_auth)])
+    def meal_plan_status():
+        return mealplan_state
 
     @app.post("/api/calendar-check/run", status_code=202, dependencies=[Depends(require_auth)])
     async def calendar_check_run():
