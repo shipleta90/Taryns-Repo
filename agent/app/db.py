@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS proposals (
     noted INTEGER NOT NULL DEFAULT 0,  -- outcome already reported back to the model
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,         -- the device's address at its push service (Apple, etc.)
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS morning (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at REAL NOT NULL,
@@ -278,6 +284,30 @@ class Database:
     def new_conversation_id(self) -> int:
         row = self.conn.execute("SELECT MAX(conversation_id) AS m FROM chat_messages").fetchone()
         return int(row["m"] or 0) + 1
+
+    # web push subscriptions (one per phone/browser that turned notifications on)
+    def add_push_subscription(self, endpoint: str, p256dh: str, auth: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO push_subscriptions(endpoint, p256dh, auth, created_at) VALUES (?,?,?,?)"
+                " ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth",
+                (endpoint, p256dh, auth, time.time()))
+
+    def remove_push_subscription(self, endpoint: str) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
+
+    def push_subscriptions(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM push_subscriptions ORDER BY created_at")]
+
+    def max_proposal_id(self) -> int:
+        row = self.conn.execute("SELECT MAX(id) FROM proposals").fetchone()
+        return int(row[0] or 0)
+
+    def pending_proposals_after(self, proposal_id: int) -> int:
+        row = self.conn.execute("SELECT COUNT(*) FROM proposals WHERE id>? AND status='pending'",
+                                (proposal_id,)).fetchone()
+        return int(row[0])
 
     def add_proposal(self, conversation_id: int, chat_message_id: int, kind: str, payload: dict) -> int:
         with self.conn:

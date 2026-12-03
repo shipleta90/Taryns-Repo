@@ -156,6 +156,25 @@ of calendar. He opens any email he needs to (no limit) and leaves cards in the B
 slips. Nothing changes until you tap. Ask him to "watch emails from club.org" to add a sender. `CALENDAR_CHECK=false`
 turns it off.
 
+## Notifications (iPhone)
+
+Bruce sends real iPhone notifications to the Home Screen app. No Apple developer account or extra app is
+needed: the phone gives Bruce a private address at Apple's push service, and the Mac mini signs each message
+with its own key (made on first use and kept in the macOS Keychain).
+
+Bruce notifies about three things only:
+- **A reply arrived on something he's scheduling** and he has a next step for you.
+- **The calendar check found changes** to review ("I found 2 calendar changes for you to review"). Never
+  when it found nothing.
+- **The morning briefing is ready.**
+
+Lock-screen text is a short headline only. Names, amounts and email contents stay inside the app. Tapping a
+notification opens Bruce on the right tab (needs Tailscale on, like the app itself).
+
+Turn it on (once per phone, iOS 16.4 or later): open Bruce **from the Home Screen icon** → Bruce tab →
+**Turn on notifications** → Allow. A "Notifications are on." test arrives right away. To stop them:
+Settings → Notifications → Bruce. Set `WEBPUSH_CONTACT=mailto:you@...` in `.env` (Apple asks for a contact).
+
 ## Setup on the Mac mini
 
 **Requires Python 3.10 or newer.** macOS ships 3.9, which won't work; install 3.12 from python.org first and
