@@ -20,6 +20,7 @@ from . import budget_service
 from . import morning as morning_mod
 from . import hub as hub_mod
 from . import calcheck
+from . import push as push_mod
 from .assistant import Assistant
 from .llm import LocalLLM
 from .scheduler import daily, weekday_number
@@ -84,9 +85,23 @@ class GroceryRequest(BaseModel):
     item: str
 
 
+class PushKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscription(BaseModel):
+    endpoint: str
+    keys: PushKeys
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str
+
+
 def create_app(settings: Settings | None = None, gmail=None, db: Database | None = None,
                llm: LocalLLM | None = None, calendar=None, claude=None, slack=None,
-               simplefin=None, todoist=None) -> FastAPI:
+               simplefin=None, todoist=None, pusher=None) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings.db_path)
     if not settings.token:
@@ -95,6 +110,14 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
         raise RuntimeError("HUB_TOKEN must be different from AGENT_TOKEN (the kitchen screen must not "
                            "be able to open Bruce, the budget or the inbox).")
     injected = {"gmail": gmail, "calendar": calendar, "todoist": todoist}
+    pusher = pusher or push_mod.Pusher(db, settings.webpush_contact)
+
+    async def send_push(message: dict) -> None:
+        """Notify the phone(s) without ever failing the job that triggered it."""
+        try:
+            await asyncio.to_thread(pusher.notify, message)
+        except Exception:
+            log.exception("push notification failed")
 
     def get_gmail():
         nonlocal gmail
@@ -215,7 +238,10 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
         if not db.active_tasks():
             return 0
         async with chat_lock:   # never at the same time as a chat turn
-            return await asyncio.to_thread(get_assistant().check_scheduling_replies)
+            turns = await asyncio.to_thread(get_assistant().check_scheduling_replies)
+        if turns:
+            await send_push(push_mod.scheduling_reply())
+        return turns
 
     async def watch_followups():
         while True:
@@ -246,6 +272,7 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
             await asyncio.to_thread(morning_mod.build, get_claude(), db, settings.claude_model,
                                     settings.morning_effort, settings.timezone, settings.morning_about,
                                     gathered, settings.morning_company)
+            await send_push(push_mod.morning_ready())
         except Exception as exc:  # shown in the app; never crashes the server
             log.exception("morning briefing failed")
             morning_state["error"] = str(exc)[:300]
@@ -264,8 +291,12 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
         calcheck_state.update(running=True, error=None)
         try:
             note = await asyncio.to_thread(calcheck.gather_note, get_gmail(), get_calendar(), settings, db)
+            before = db.max_proposal_id()
             async with chat_lock:
                 await asyncio.to_thread(get_assistant().notify, note)
+            found = db.pending_proposals_after(before)
+            if found:   # never a "nothing found" alert
+                await send_push(push_mod.calendar_changes(found))
             calcheck_state["last"] = dt.datetime.now().isoformat(timespec="minutes")
         except Exception as exc:
             log.exception("calendar check failed")
@@ -332,6 +363,34 @@ def create_app(settings: Settings | None = None, gmail=None, db: Database | None
     @app.get("/api/health")
     def health():
         return {"ok": True}
+
+    # --- push notifications (Bruce's alerts to the Home Screen app) -------------------------
+    @app.get("/api/push/key", dependencies=[Depends(require_auth)])
+    def push_key():
+        try:
+            return {"public_key": pusher.public_key()}
+        except Exception as exc:
+            log.exception("web push key unavailable")
+            raise HTTPException(status_code=503, detail=f"Notifications aren't available: {exc}")
+
+    @app.post("/api/push/subscribe", dependencies=[Depends(require_auth)])
+    def push_subscribe(sub: PushSubscription):
+        if not sub.endpoint.startswith("https://"):
+            raise HTTPException(status_code=400, detail="bad push endpoint")
+        db.add_push_subscription(sub.endpoint, sub.keys.p256dh, sub.keys.auth)
+        return {"ok": True}
+
+    @app.post("/api/push/unsubscribe", dependencies=[Depends(require_auth)])
+    def push_unsubscribe(req: PushEndpoint):
+        db.remove_push_subscription(req.endpoint)
+        return {"ok": True}
+
+    @app.post("/api/push/test", dependencies=[Depends(require_auth)])
+    async def push_test():
+        sent = await asyncio.to_thread(pusher.notify, {
+            "title": settings.assistant_name, "body": "Notifications are on.",
+            "tag": "test", "url": "/?tab=chat"})
+        return {"sent": sent}
 
     @app.get("/api/status", dependencies=[Depends(require_auth)])
     def status():

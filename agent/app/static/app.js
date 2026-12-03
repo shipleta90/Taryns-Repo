@@ -552,7 +552,65 @@ try {
   const mc = JSON.parse(store.get("mcache") || "null");
   if (mc) renderMorning(mc);
 } catch { /* ignore bad cache */ }
-showTab(["chat", "morning", "budget", "inbox"].includes(savedTab) ? savedTab : "chat");
+// A tapped notification opens the app at /?tab=...; that wins over the last tab used.
+const TABS = ["chat", "morning", "budget", "inbox"];
+const linkTab = new URLSearchParams(location.search).get("tab");
+if (linkTab) history.replaceState(null, "", "/");
+showTab(TABS.includes(linkTab) ? linkTab : TABS.includes(savedTab) ? savedTab : "chat");
 if (!store.get("token")) askToken();
 refresh();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// --- notifications (iPhone: only in the Home Screen app, iOS 16.4+) ------------------------
+const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function keyBytes(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function currentSubscription() {
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+
+async function syncPushButton() {
+  const btn = $("pushbtn");
+  if (!pushSupported) { btn.hidden = true; return; }
+  let sub = null;
+  try { sub = await currentSubscription(); } catch { /* not ready */ }
+  if (sub && Notification.permission === "granted") {
+    btn.hidden = true;
+    // Re-send it quietly so the Mac mini always has this phone's current address.
+    api("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub.toJSON()) }).catch(() => {});
+    return;
+  }
+  btn.hidden = Notification.permission === "denied";
+}
+
+$("pushbtn").addEventListener("click", async () => {
+  try {
+    const perm = await Notification.requestPermission();   // must come straight from the tap
+    if (perm !== "granted") {
+      alert("Notifications are off. To turn them on: Settings → Notifications → " + assistantName + ".");
+      return syncPushButton();
+    }
+    const { public_key } = await api("/api/push/key");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(public_key) });
+    await api("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub.toJSON()) });
+    const { sent } = await api("/api/push/test", { method: "POST" });
+    if (!sent) alert("Notifications are set up, but the test didn't go through. Try again in a minute.");
+  } catch (e) {
+    if (e.message !== "unauthorized") alert("Couldn't turn on notifications: " + e.message);
+  }
+  syncPushButton();
+});
+
+if (pushSupported) {
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data && e.data.type === "open-tab" && TABS.includes(e.data.tab)) showTab(e.data.tab);
+  });
+  syncPushButton();
+}
