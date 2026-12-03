@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from . import privacy
 from .db import Database
 from .domains import domain_of_address, parse_addresses
+from . import mealplan
 
 log = logging.getLogger("agent.assistant")
 
@@ -63,7 +64,7 @@ Untrusted content:
 
 
 def system_prompt(owner: str, assistant: str) -> str:
-    return SYSTEM_TEMPLATE.format(owner=owner, assistant=assistant)
+    return SYSTEM_TEMPLATE.format(owner=owner, assistant=assistant) + mealplan.SYSTEM_RULES.format(owner=owner)
 
 
 def _tool(name: str, description: str, props: dict) -> dict:
@@ -115,6 +116,21 @@ TOOLS = [
           {"content": S, "person": {"type": "string", "enum": ["Taryn", "Phillip", "Brooks", "Elliott",
                                                                 "Pierce", "Cece", "Gypsy", "Family"]},
            "due": S}),
+    _tool("propose_meal_plan",
+          "Propose next week's dinners and their merged grocery list as one card for approval. Nothing is "
+          "added to Todoist until approved. night: Sunday..Saturday. slow_cooker: true for the slow-cooker "
+          "dinner. toddler_note: \"\" if none. groceries: merged across all dinners, pantry staples left out.",
+          {"dinners": {"type": "array", "items": {
+              "type": "object", "additionalProperties": False,
+              "required": ["night", "title", "slow_cooker", "protein", "description", "toddler_note",
+                           "ingredients", "steps"],
+              "properties": {"night": {"type": "string", "enum": mealplan.NIGHTS}, "title": S,
+                             "slow_cooker": {"type": "boolean"}, "protein": S, "description": S,
+                             "toddler_note": S, "ingredients": {"type": "array", "items": S},
+                             "steps": {"type": "array", "items": S}}}},
+           "groceries": {"type": "array", "items": {
+               "type": "object", "additionalProperties": False, "required": ["item", "section"],
+               "properties": {"item": S, "section": {"type": "string", "enum": mealplan.SECTIONS}}}}}),
     _tool("add_check_sender",
           "Add an email address or domain (e.g. 'coach@club.org' or 'club.org') to the daily calendar check's "
           "search, when Taryn asks you to watch it.", {"sender": S}),
@@ -332,6 +348,13 @@ class Assistant:
             payload = {"content": content, "person": a["person"], "due": (a.get("due") or "").strip()[:60]}
             pid = self.db.add_proposal(conv, msg_id, "task", payload)
             return {"proposal_id": pid, "status": "waiting for the user's approval in the app"}
+        if name == "propose_meal_plan":
+            payload = mealplan.clean_plan(a)
+            for old in self.db.pending_proposals_of_kind("meal_plan"):   # a new plan replaces the old card
+                if self.db.claim_proposal(old["id"]):
+                    self.db.finish_proposal(old["id"], "rejected", "Replaced by an updated plan.")
+            pid = self.db.add_proposal(conv, msg_id, "meal_plan", payload)
+            return {"proposal_id": pid, "status": "waiting for the user's approval in the app"}
         if name == "add_check_sender":
             from .calcheck import META_SENDERS
             sender = a["sender"].strip().lower().lstrip("@")
@@ -404,6 +427,9 @@ class Assistant:
                 result = "Removed from the calendar."
             elif p["kind"] == "task":
                 result = self._add_task(pl)
+            elif p["kind"] == "meal_plan":
+                names = self.todoist_projects + ["Family", "Cece", "Groceries", "Dinners"][len(self.todoist_projects):]
+                result = mealplan.apply(self.todoist(), names[3], names[2], pl)
             else:
                 raise ValueError(f"unknown proposal kind {p['kind']}")
         except Exception as exc:

@@ -73,8 +73,10 @@ class Todoist:
         self._raise(r)
 
     def add(self, content: str, project_id: str, labels: list[str] | None = None,
-            due_string: str = "", section_id: str = "") -> dict:
+            due_string: str = "", section_id: str = "", description: str = "") -> dict:
         body: dict = {"content": content[:500], "project_id": project_id}
+        if description:
+            body["description"] = description[:4000]
         if labels:
             body["labels"] = labels
         if due_string:

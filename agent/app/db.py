@@ -300,6 +300,10 @@ class Database:
     def push_subscriptions(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM push_subscriptions ORDER BY created_at")]
 
+    def pending_proposals_of_kind(self, kind: str) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM proposals WHERE kind=? AND status='pending' ORDER BY id", (kind,))
+        return [dict(r, payload=json.loads(r["payload_json"])) for r in rows]
+
     def max_proposal_id(self) -> int:
         row = self.conn.execute("SELECT MAX(id) FROM proposals").fetchone()
         return int(row[0] or 0)
