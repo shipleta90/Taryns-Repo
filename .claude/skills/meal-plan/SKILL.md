@@ -56,8 +56,9 @@ bar, cut it before presenting it.
      there's no live back-and-forth possible. Skip all questions — proceed
      straight to generating the plan using the fixed household context,
      general pantry-staple assumptions (salt, oil, common spices, rice/pasta
-     on hand), and nothing else. Never let an automated run stall waiting
-     on an answer nobody can give it.
+     on hand), and nothing else. It still stops at step 2b for Taryn's
+     approval: propose the dinners, end the turn, and finish the rest when
+     she replies in that conversation.
    - **Interactive run**: the user is actively chatting. Ask **one**
      compact question covering both leftovers/pantry items already on hand
      and any requests for the week (dietary tweaks, a night to skip, an
@@ -78,6 +79,17 @@ bar, cut it before presenting it.
    adjustment inline where a dish runs spicy, tough to chew, or otherwise
    isn't a straightforward serve (e.g. "set aside plain pasta + chicken for
    [toddler] before adding sauce").
+
+2b. **Get Taryn's approval before anything else.** Show the three dinners
+   (night, dish, protein, one-line description, toddler note, short
+   ingredients and steps) as a **draft**: publish the page titled
+   "Week of [Month Day] (draft)" with no grocery list, or list them in the
+   reply. Add nothing to Todoist and build no grocery list yet. Open the
+   reply with one line she can act on ("Dinners ready for your OK: Sun …,
+   Mon …, Tue …") and end with: "Reply 'approved' to add these to the hub and
+   build the grocery list, or tell me what to swap." If she asks for a swap,
+   change only what she asked about and ask again. Steps 3–6 happen only
+   after she approves ("approved", "looks good", "yes").
 
 3. **Build the grocery list.** Consolidate ingredients across all three
    dinners into one list — merge duplicates (e.g. two dinners calling for
@@ -108,9 +120,9 @@ bar, cut it before presenting it.
    a title like "Week of [Month Day]" so repeat weeks are distinguishable
    in the artifact gallery.
 
-6. **Hand off.** Reply with the artifact link and a one-line summary of the
-   three dinners. On an automated run, this reply is the entire output —
-   there's no user present to react to it, so don't end with a question.
+6. **Hand off.** After approval, republish the page without "(draft)" and
+   with the grocery list, then reply with the artifact link and how many
+   grocery items were added versus already on the list.
 
 ## Output format
 
@@ -141,11 +153,11 @@ the freezer already, use that on one night"
 
 → Ask once: "Got it, one night built around the ground turkey you've got.
 Anything else already in the fridge/pantry I should plan around, or any
-nights to skip?" Then proceed with three dinners — one of them a slow
-cooker recipe, one featuring the turkey (turkey omitted from the grocery
-list) — consolidated list, published artifact, link + one-line summary in
-reply.
+nights to skip?" Then propose three dinners — one of them a slow
+cooker recipe, one featuring the turkey — as a draft and wait. After
+"approved": consolidated list (turkey omitted), Todoist, final page, link
+in reply.
 
-Automated Friday firing (no user present): generate immediately using
-household defaults, publish the artifact, and reply with the link and
-summary — no question asked.
+Automated Friday firing (no user present): skip the pantry question,
+propose the draft using household defaults, and end the turn waiting for
+approval. When Taryn replies "approved", finish steps 3–6.
